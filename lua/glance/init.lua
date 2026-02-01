@@ -573,9 +573,9 @@ function Glance:jump(opts)
   end
 
   if vim.fn.buflisted(current_item.bufnr) == 1 then
-    vim.cmd(('buffer %s'):format(current_item.bufnr))
+    vim.cmd.buffer(current_item.bufnr)
   else
-    vim.cmd(('edit %s'):format(vim.fn.fnameescape(current_item.filename)))
+    vim.cmd.edit(vim.fn.fnameescape(vim.fs.normalize(current_item.filename)))
   end
 
   vim.api.nvim_win_set_cursor(
