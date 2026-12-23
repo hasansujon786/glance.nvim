@@ -1,4 +1,5 @@
 local utils = {}
+local uv = vim.uv or vim.loop
 
 function utils.create_push_tagstack(parent_winnr)
   local pos = vim.api.nvim_win_get_cursor(0)
@@ -21,6 +22,22 @@ function utils.is_float_win(winnr)
     return
   end
   return vim.api.nvim_win_get_config(winnr).zindex ~= nil
+end
+
+function utils.validate(name, value, validator, optional)
+  local message
+  if type(validator) == 'table' then
+    message = validator[3]
+    validator = validator[2]
+  end
+
+  if vim.fn.has('nvim-0.11') == 1 then
+    vim.validate(name, value, validator, optional, message)
+  elseif message then
+    vim.validate({ [name] = { value, validator, message } })
+  else
+    vim.validate({ [name] = { value, validator, optional } })
+  end
 end
 
 function utils.valid_enum(arg, values, optional)
@@ -105,13 +122,13 @@ end
 
 function utils.win_set_options(winnr, opts)
   for opt, value in pairs(opts) do
-    vim.api.nvim_win_set_option(winnr, opt, value)
+    vim.api.nvim_set_option_value(opt, value, { win = winnr })
   end
 end
 
 function utils.buf_set_options(bufnr, opts)
   for opt, value in pairs(opts) do
-    vim.api.nvim_buf_set_option(bufnr, opt, value)
+    vim.api.nvim_set_option_value(opt, value, { buf = bufnr })
   end
 end
 
@@ -189,7 +206,7 @@ end
 --@returns (function, timer) throttled function and timer. Remember to call
 ---`timer:close()` at the end or you will leak memory!
 function utils.throttle_leading(fn, ms)
-  local timer = vim.loop.new_timer()
+  local timer = uv.new_timer()
   local running = false
 
   local function wrapped_fn(...)

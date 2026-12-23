@@ -26,14 +26,18 @@ function Winbar:render(section_values)
 
   local winbar_value = ''
   for section, value in pairs(section_values) do
-    winbar_value =
-      string.format('%s%%#%s# %s', winbar_value, self.sections[section], value)
+    winbar_value = string.format(
+      '%s%%#%s# %s',
+      winbar_value,
+      self.sections[section],
+      tostring(value):gsub('%%', '%%%%')
+    )
   end
 
   self.last_values = section_values
   vim.schedule(function()
     if vim.api.nvim_win_is_valid(self.winnr) then
-      vim.api.nvim_win_set_option(self.winnr, 'winbar', winbar_value)
+      vim.api.nvim_set_option_value('winbar', winbar_value, { win = self.winnr })
     end
   end)
 end

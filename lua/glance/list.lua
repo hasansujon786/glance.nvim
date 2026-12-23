@@ -5,6 +5,7 @@ local Range = require('glance.range')
 local folds = require('glance.folds')
 local config = require('glance.config')
 local utils = require('glance.utils')
+local uv = vim.uv or vim.loop
 local List = {}
 List.__index = List
 
@@ -38,12 +39,32 @@ function List.create(opts)
   local winnr = vim.api.nvim_open_win(bufnr, true, opts.win_opts)
 
   local list = List:new(bufnr, winnr)
-  utils.win_set_options(winnr, win_opts)
+  list:set_win_options()
   utils.buf_set_options(bufnr, buf_opts)
   list:setup(opts)
   list:set_keymaps()
 
   return list
+end
+
+function List:set_win_options()
+  utils.win_set_options(self.winnr, win_opts)
+end
+
+function List:set_win_config(win_config)
+  local previous_opts = {}
+  for opt in pairs(win_opts) do
+    previous_opts[opt] =
+      vim.api.nvim_get_option_value(opt, { win = self.winnr })
+  end
+
+  vim.api.nvim_win_set_config(self.winnr, win_config)
+
+  for opt, value in pairs(previous_opts) do
+    if vim.api.nvim_get_option_value(opt, { win = self.winnr }) ~= value then
+      vim.api.nvim_set_option_value(opt, value, { win = self.winnr })
+    end
+  end
 end
 
 function List:new(bufnr, winnr)
@@ -208,15 +229,20 @@ local function get_lines(bufnr, uri, rows)
   local filename = vim.api.nvim_buf_get_name(bufnr)
 
   -- get the data from the file
-  local fd = vim.loop.fs_open(filename, 'r', 438)
+  local fd = uv.fs_open(filename, 'r', 438)
 
   if not fd then
     return nil
   end
 
-  local stat = vim.loop.fs_fstat(fd)
-  local data = vim.loop.fs_read(fd, stat.size, 0)
-  vim.loop.fs_close(fd)
+  local stat = uv.fs_fstat(fd)
+  local data = uv.fs_read(fd, stat.size, 0)
+  uv.fs_close(fd)
+
+  if data == nil then
+    vim.fn.bufload(bufnr)
+    return buf_lines()
+  end
 
   local lines = {} -- rows we need to retrieve
   local rows_needed = 0 -- keep track of how many unique rows we need

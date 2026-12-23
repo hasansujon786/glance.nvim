@@ -221,9 +221,16 @@ local function create(
       )
 
       if left_preview and left_list then
+        local closing_glance = glance
         vim.api.nvim_del_autocmd(Glance.cleanup)
         Glance.cleanup = 0
-        Glance.actions.close()
+
+        -- A new split inherits the Glance buffer until its caller configures it.
+        vim.schedule(function()
+          if glance == closing_glance then
+            Glance.actions.close()
+          end
+        end)
       end
     end,
   })
@@ -330,9 +337,11 @@ Glance.actions = {
     glance:destroy()
   end,
   enter_win = function(win)
-    vim.validate({
-      win = utils.valid_enum(win, { 'preview', 'list' }, false),
-    })
+    utils.validate(
+      'win',
+      win,
+      utils.valid_enum(win, { 'preview', 'list' }, false)
+    )
     return function()
       if not is_open() then
         return
@@ -364,14 +373,12 @@ Glance.actions = {
     glance:update_preview(item)
   end,
   preview_scroll_win = function(distance)
-    vim.validate({
-      distance = {
-        distance,
-        function(v)
-          return type(v) == 'number' and v ~= 0
-        end,
-        'valid number',
-      },
+    utils.validate('distance', distance, {
+      distance,
+      function(v)
+        return type(v) == 'number' and v ~= 0
+      end,
+      'valid number',
     })
 
     return function()
@@ -398,9 +405,7 @@ Glance.actions = {
   open = function(method, opts)
     local commands = vim.tbl_keys(require('glance.lsp').methods)
     table.insert(commands, 'resume')
-    vim.validate({
-      method = utils.valid_enum(method, commands, false),
-    })
+    utils.validate('method', method, utils.valid_enum(method, commands, false))
     -- Manually call the setup in case user hasn't initialized the plugin
     -- It will only run once
     Glance.setup()
@@ -513,7 +518,7 @@ end
 function Glance:on_resize()
   local list_win_opts, preview_win_opts =
     get_win_opts(self.parent_winnr, self.row)
-  vim.api.nvim_win_set_config(self.list.winnr, list_win_opts)
+  self.list:set_win_config(list_win_opts)
   vim.api.nvim_win_set_config(self.preview.winnr, preview_win_opts)
 end
 
@@ -621,7 +626,11 @@ function Glance:close()
     vim.api.nvim_del_autocmd(self.cleanup)
   end
 
-  if vim.api.nvim_win_is_valid(self.parent_winnr) then
+  local current_winnr = vim.api.nvim_get_current_win()
+  local in_glance = current_winnr == self.list.winnr
+    or current_winnr == self.preview.winnr
+
+  if in_glance and vim.api.nvim_win_is_valid(self.parent_winnr) then
     vim.api.nvim_set_current_win(self.parent_winnr)
   end
 
@@ -645,11 +654,9 @@ function Glance:destroy()
 end
 
 Glance.register_method = function(method)
-  vim.validate({
-    name = { method.name, 'string' },
-    label = { method.label, 'string' },
-    method = { method.method, 'string' },
-  })
+  utils.validate('name', method.name, 'string')
+  utils.validate('label', method.label, 'string')
+  utils.validate('method', method.method, 'string')
 
   if lsp.methods[method.name] then
     return utils.error(("method '%s' already registered"):format(method.name))
